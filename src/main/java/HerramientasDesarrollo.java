@@ -124,8 +124,7 @@ public class HerramientasDesarrollo {
      * Lee varias líneas hasta encontrar el marcador :fin.
      * Muestra los tokens con su lexema, línea y columna.
      *
-     * Actualmente, el análisis se interrumpe al encontrar
-     * el primer error léxico.
+     * Los errores léxicos se muestran al final del análisis.
      *
      * @param consola Scanner utilizado para recibir la entrada.
      */
@@ -149,9 +148,10 @@ public class HerramientasDesarrollo {
                         token.left + 1, token.right + 1);
                 token = lexer.next_token();
             }
+            for (Lexer.ErrorLexico e : lexer.getErrores()) {
+                System.out.println("Error léxico: " + e);
+            }
             System.out.println("Fin de la entrada.");
-        } catch (IllegalArgumentException e) {
-            System.out.println("Error léxico (mensaje original, posiciones desde cero): " + e.getMessage());
         } catch (IOException e) {
             System.out.println("Error al leer la entrada: " + e.getMessage());
         }

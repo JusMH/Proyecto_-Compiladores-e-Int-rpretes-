@@ -9,28 +9,57 @@ import java_cup.runtime.Symbol;
 %line
 %column
 
+%state COMENTARIO, CADENA, PANICO
+
 %{
-    /** Crea un token para la coincidencia actual y conserva su lexema exacto.
-     * left = línea inicial, right = columna inicial (ambas desde cero).
+    /** Error léxico. Línea y columna comienzan en 1. */
+    public record ErrorLexico(int linea, int columna, String lexema, String motivo) {}
+
+    private final java.util.List<ErrorLexico> errores = new java.util.ArrayList<>();
+    /* Cadena en construcción y posición (desde cero) donde inició la cadena o comentario. */
+    private final StringBuilder cadena = new StringBuilder();
+    private int inicioLinea;
+    private int inicioColumna;
+
+    /** @return copia inmutable de los errores encontrados hasta el momento. */
+    public java.util.List<ErrorLexico> getErrores() {
+        return java.util.List.copyOf(errores);
+    }
+
+    /**
+     * Construye un token con el lexema reconocido.
+     * @param tipo terminal definido en sym.
+     * @return Symbol con left = línea y right = columna, ambas desde cero.
      */
     private Symbol token(int tipo) {
         return new Symbol(tipo, yyline, yycolumn, yytext());
     }
 
-/**
- * Construye un token a partir del lexema reconocido por el scanner.
- * Las posiciones de línea y columna comienzan desde cero.
- *
- * @param tipo Identificador del terminal definido en sym.
- * @return Symbol con el tipo, línea, columna y lexema original.
- */
-    private IllegalArgumentException errorProvisional(String motivo) {
-        return new IllegalArgumentException(motivo + ": " + yytext()
-                + " (línea " + yyline + ", columna " + yycolumn + ")");
+    /* Guarda la posición inicial de un lexema que abarca varias reglas. */
+    private void marcarInicio() {
+        inicioLinea = yyline;
+        inicioColumna = yycolumn;
+    }
+
+    /* Registra un error sin detener el análisis. Recibe posiciones desde cero. */
+    private void registrar(int linea, int columna, String lexema, String motivo) {
+        errores.add(new ErrorLexico(linea + 1, columna + 1, lexema, motivo));
+    }
+
+    /* Modo pánico: registra el error y descarta el resto de la línea. */
+    private void panico(String motivo) {
+        registrar(yyline, yycolumn, yytext(), motivo);
+        yybegin(PANICO);
     }
 %}
 
 %eofval{
+    if (yystate() == COMENTARIO) {
+        registrar(inicioLinea, inicioColumna, "¡", "Comentario multilínea sin cerrar");
+    } else if (yystate() == CADENA) {
+        registrar(inicioLinea, inicioColumna, cadena.toString(), "Cadena sin cerrar");
+    }
+    yybegin(YYINITIAL);
     return new Symbol(sym.EOF, yyline, yycolumn, "");
 %eofval}
 
@@ -54,7 +83,13 @@ CandidatoNumerico = ([0-9]{ParteNumerica}*|"."[0-9]{ParteNumerica}*)("."{ParteNu
 /* Caracteres de separación que no generan tokens. */
 Espacio = [ \t\f\r\n]+
 
+/* Escapes admitidos en char y string: \n \t \\ \' \" */
+Escape = \\ [nt\\\'\"]
+Caracter = \' ([^\'\\\r\n] | {Escape}) \'
+
 %%
+
+<YYINITIAL> {
 
 /* Palabras reservadas.
    JFlex selecciona la coincidencia más larga y, en caso
@@ -125,12 +160,37 @@ Espacio = [ \t\f\r\n]+
 {Entero}       { return token(sym.INTEGER_LITERAL); }
 {Identificador} { return token(sym.IDENTIFIER); }
 
-/* Provisional: conserva esta detección de candidatos al integrar el registro de
-   errores y el modo pánico. La acción actual termina el escaneo mediante excepción.*/
-    /* TODO: Confirmar si los operadores escritos como palabrasrequieren separación respecto a los operandos. */
-{CandidatoNumerico} { throw errorProvisional("Literal numérico inválido"); }
-{Espacio} { /* Consumir sin retornar un token. */ }
+{Caracter}          { return token(sym.CHAR_LITERAL); }
+"'"                 { panico("Literal de carácter mal formado"); }
+\"                  { marcarInicio(); cadena.setLength(0); cadena.append(yytext()); yybegin(CADENA); }
 
-/* Provisional: caracteres y cadenas, comentarios y recuperación se integrarán
-   mediante sus propias reglas; este caso final detecta cualquier carácter restante. */
-[^]                 { throw errorProvisional("Entrada no reconocida"); }
+/* Comentarios: se reconocen y se descartan. */
+"|" [^\r\n]*        { }
+"¡"                 { marcarInicio(); yybegin(COMENTARIO); }
+
+{CandidatoNumerico} { panico("Literal numérico inválido"); }
+{Espacio}           { }
+[^]                 { panico("Entrada no reconocida"); }
+}
+
+<COMENTARIO> {
+"!"                 { yybegin(YYINITIAL); }
+[^!]+               { }
+}
+
+<CADENA> {
+\"                  { cadena.append(yytext()); yybegin(YYINITIAL);
+                      return new Symbol(sym.STRING_LITERAL, inicioLinea, inicioColumna, cadena.toString()); }
+[^\"\\\r\n]+        { cadena.append(yytext()); }
+{Escape}            { cadena.append(yytext()); }
+\\ [^\r\n]          { panico("Secuencia de escape inválida"); }
+\\                  { panico("Secuencia de escape incompleta"); }
+/* El salto ya se consumió: el análisis sigue en la línea siguiente. */
+\r\n|\r|\n          { registrar(inicioLinea, inicioColumna, cadena.toString(), "Cadena sin cerrar");
+                      yybegin(YYINITIAL); }
+}
+
+<PANICO> {
+\r\n|\r|\n          { yybegin(YYINITIAL); }
+[^\r\n]+            { }
+}

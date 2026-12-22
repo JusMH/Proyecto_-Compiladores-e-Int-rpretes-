@@ -27,6 +27,60 @@ class LexerTest {
         );
     }
 
+    /** Consume hasta EOF y comprueba que exista un único error (posiciones desde uno). */
+    private static void verificarError(Lexer lexer, String lexema, int linea, int columna) throws Exception {
+        assertEquals(sym.EOF, lexer.next_token().sym);
+        assertEquals(1, lexer.getErrores().size());
+        Lexer.ErrorLexico error = lexer.getErrores().get(0);
+        assertEquals(lexema, error.lexema());
+        assertEquals(linea, error.linea());
+        assertEquals(columna, error.columna());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"'a'", "'1'", "' '", "'ñ'", "'\\n'", "'\\''", "'\\\\'"})
+    void reconoceCaracteres(String lexema) throws Exception {
+        Lexer lexer = scanner(lexema);
+        verificar(lexer, sym.CHAR_LITERAL, lexema, 0, 0);
+        verificar(lexer, sym.EOF, "", 0, lexema.length());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\"\"", "\"hola mundo\"", "\"a | ¡ b !\"", "\"di \\\"si\\\" \\n\""})
+    void reconoceCadenas(String lexema) throws Exception {
+        Lexer lexer = scanner(lexema);
+        verificar(lexer, sym.STRING_LITERAL, lexema, 0, 0);
+        verificar(lexer, sym.EOF, "", 0, lexema.length());
+    }
+
+    @Test
+    void descartaComentarios() throws Exception {
+        Lexer lexer = scanner("| int x\n¡ a\nb ! int");
+        verificar(lexer, sym.INT, "int", 2, 4);
+        assertEquals(sym.EOF, lexer.next_token().sym);
+        assertTrue(lexer.getErrores().isEmpty());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"#", "''", "'ab'", "025", "\"sin cerrar", "\"mal \\q\""})
+    void continuaEnLaSiguienteLinea(String malo) throws Exception {
+        Lexer lexer = scanner(malo + " int\r\nfloat");
+        if (malo.equals("\"sin cerrar")) {
+            lexer = scanner(malo + "\r\nfloat");
+        }
+        verificar(lexer, sym.FLOAT, "float", 1, 0);
+        assertEquals(1, lexer.getErrores().size());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"¡ abierto\nint", "\"abierta"})
+    void reportaSinCerrarAlFinal(String entrada) throws Exception {
+        Lexer lexer = scanner(entrada);
+        assertEquals(sym.EOF, lexer.next_token().sym);
+        assertEquals(1, lexer.getErrores().size());
+        assertEquals(1, lexer.getErrores().get(0).linea());
+    }
+
     static Stream<Arguments> palabras() {
         return Stream.of(
                 Arguments.of("glob", sym.GLOBAL), Arguments.of("loc", sym.LOCAL),
@@ -113,11 +167,10 @@ class LexerTest {
     @ValueSource(strings = {"00", "025", "0012", "1e3", "2.50", "5.00", "0.00", "02.5",
             ".5", "5.", "2.5e3", "0xFF", "0b11", "1.2.3", "2edad", "5.010", "12.000",
             "3E2", "0XFF", "5._"})
-    void rechazaCandidatoNumericoCompleto(String lexema) {
+    void rechazaCandidatoNumericoCompleto(String lexema) throws Exception {
         Lexer lexer = scanner(" \n  " + lexema);
         // La primera llamada debe fallar, sin retornar un prefijo válido.
-        IllegalArgumentException error = assertThrows(IllegalArgumentException.class, lexer::next_token);
-        assertEquals("Literal numérico inválido: " + lexema + " (línea 1, columna 2)", error.getMessage());
+        verificarError(lexer, lexema, 2, 3);
     }
 
     @Test
@@ -169,19 +222,17 @@ class LexerTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"α", "ѐ", ".", "#"})
-    void detectaEntradaNoReconocidaProvisionalmente(String lexema) throws Exception {
+    void detectaEntradaNoReconocida(String lexema) throws Exception {
         Lexer lexer = scanner("    glob\r\n\t" + lexema);
         verificar(lexer, sym.GLOBAL, "glob", 0, 4);
-        IllegalArgumentException error = assertThrows(IllegalArgumentException.class, lexer::next_token);
-        assertEquals("Entrada no reconocida: " + lexema + " (línea 1, columna 1)", error.getMessage());
+        verificarError(lexer, lexema, 2, 2);
     }
 
     @Test
     void separaSignoYDetectaNumeroInvalido() throws Exception {
         Lexer lexer = scanner("+025");
         verificar(lexer, sym.PLUS, "+", 0, 0);
-        IllegalArgumentException error = assertThrows(IllegalArgumentException.class, lexer::next_token);
-        assertEquals("Literal numérico inválido: 025 (línea 0, columna 1)", error.getMessage());
+        verificarError(lexer, "025", 1, 2);
     }
 
     @Test
