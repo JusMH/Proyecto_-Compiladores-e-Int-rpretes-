@@ -1,0 +1,19 @@
+import java_cup.runtime.Symbol;
+
+/* El valor de cada terminal ordinario es su lexema original (String). */
+terminal String GLOBAL, LOCAL, INT, FLOAT, BOOL, CHAR, STRING, COAL;
+terminal String BLOCKSTART, BLOCKEND, STARTIN, ENDIND, STARTPA, ENDPA, ENDEXP, COMMA;
+terminal String ASSIGN;
+terminal String PLUS, REST, DIV, INTDIV, MULT, POTE, MODU, INCREMENT, DECREMENT;
+terminal String LESSTHAN, MORETHAN, LESSEQUAL, MOREEQUAL, EQUAL, NOTEQUAL;
+terminal String CON, DIS, NOT;
+terminal String IF, ELIF, ELSE, LOOP, SWITCH, CASE, DEFAULT, RETURN, BREAK, EXIT, WHEN, END;
+terminal String SHOW, GET, GIFT, NAVIDAD;
+terminal String INTEGER_LITERAL, FLOAT_LITERAL, BOOLEAN_LITERAL, CHAR_LITERAL, STRING_LITERAL, IDENTIFIER;
+
+/* Infraestructura provisional: CUP necesita un símbolo inicial y una
+   producción para generar sus tablas. Esta producción acepta la entrada vacía.
+   El análisis de tokens se realiza directamente con Lexer.next_token(). */
+non terminal inicio;
+start with inicio;
+inicio ::= ;
