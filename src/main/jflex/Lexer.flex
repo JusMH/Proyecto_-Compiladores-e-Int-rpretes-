@@ -203,8 +203,9 @@ Caracter = \' ([^\'\\\r\n] | {Escape}) \'
 [^]                 { panico("Entrada no reconocida"); }
 }
 
-/* Comentario multilínea: descarta todo hasta el primer "!". */
+/* Comentario multilínea: descarta todo hasta el primer "!" independiente; "!=" no lo finaliza. */
 <COMENTARIO> {
+"!="                { }
 "!"                 { yybegin(YYINITIAL); }
 [^!]+               { }
 }

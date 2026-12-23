@@ -4,6 +4,7 @@ import java.io.PrintWriter;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 
 import java_cup.runtime.Symbol;
@@ -38,15 +39,18 @@ public class Main {
 
     /**
      * Objetivo: escribir los tokens y errores del archivo fuente.
-     * Entradas: rutas del fuente y de la salida (deben ser distintas).
+     * Entradas: rutas del fuente y de la salida (los tres archivos deben ser distintos).
      * Salidas: cantidad de errores léxicos.
      * Restricciones: líneas y columnas se escriben comenzando en 1.
      */
     static int analizar(Path fuente, Path salida) throws IOException {
         Path rutaErrores = Path.of(salida + ".errores.txt");
-        if (Files.exists(salida) && Files.isSameFile(fuente, salida)) {
-            throw new IOException("La salida no puede ser el mismo archivo fuente.");
-        }
+        verificarDestino(salida);
+        verificarDestino(rutaErrores);
+        verificarRutasDistintas(fuente, salida, "El archivo de tokens no puede ser el mismo archivo fuente.");
+        verificarRutasDistintas(fuente, rutaErrores, "El archivo de errores no puede ser el mismo archivo fuente.");
+        verificarRutasDistintas(salida, rutaErrores, "Los archivos de tokens y de errores deben ser distintos.");
+
         try (BufferedReader lector = Files.newBufferedReader(fuente, StandardCharsets.UTF_8)) {
             // Omite la marca BOM que agregan algunos editores.
             lector.mark(1);
@@ -77,6 +81,26 @@ public class Main {
                 }
             }
             return lexer.getErrores().size();
+        }
+    }
+
+    /** Rechaza enlaces sin destino existente antes de que una escritura pueda crearlo. */
+    private static void verificarDestino(Path ruta) throws IOException {
+        if (Files.notExists(ruta) && !Files.notExists(ruta, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("No se puede resolver el archivo de salida: " + ruta);
+        }
+    }
+
+    /** Compara la identidad de archivos existentes y las rutas normalizadas de los demás. */
+    private static void verificarRutasDistintas(Path primera, Path segunda, String mensaje) throws IOException {
+        boolean mismoArchivo;
+        if (!Files.notExists(primera) && !Files.notExists(segunda)) {
+            mismoArchivo = Files.isSameFile(primera, segunda);
+        } else {
+            mismoArchivo = primera.toAbsolutePath().normalize().equals(segunda.toAbsolutePath().normalize());
+        }
+        if (mismoArchivo) {
+            throw new IOException(mensaje);
         }
     }
 }

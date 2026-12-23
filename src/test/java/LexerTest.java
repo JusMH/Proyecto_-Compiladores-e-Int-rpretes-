@@ -61,6 +61,31 @@ class LexerTest {
         assertTrue(lexer.getErrores().isEmpty());
     }
 
+    @Test
+    void descartaDesigualdadDentroDelComentario() throws Exception {
+        String entrada = "¡ Comparación a != b ! int";
+        Lexer lexer = scanner(entrada);
+        verificar(lexer, sym.INT, "int", 0, entrada.indexOf("int"));
+        assertEquals(sym.EOF, lexer.next_token().sym);
+        assertTrue(lexer.getErrores().isEmpty());
+    }
+
+    @Test
+    void distingueDesigualdadDentroYFueraDelComentario() throws Exception {
+        Lexer lexer = scanner("!=¡!=\r\n!=! !=");
+        verificar(lexer, sym.NOTEQUAL, "!=", 0, 0);
+        verificar(lexer, sym.NOTEQUAL, "!=", 1, 4);
+        assertEquals(sym.EOF, lexer.next_token().sym);
+        assertTrue(lexer.getErrores().isEmpty());
+    }
+
+    @Test
+    void registraComentarioSinCerrarConDesigualdad() throws Exception {
+        Lexer lexer = scanner("  ¡ a != b\nint");
+        verificarError(lexer, "¡", 1, 3);
+        assertEquals("Comentario multilínea sin cerrar", lexer.getErrores().get(0).motivo());
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"#", "''", "'ab'", "025", "\"sin cerrar", "\"mal \\q\""})
     void continuaEnLaSiguienteLinea(String malo) throws Exception {
