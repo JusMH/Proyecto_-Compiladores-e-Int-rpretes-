@@ -422,32 +422,53 @@ public class Lexer implements java_cup.runtime.Scanner {
     private int inicioLinea;
     private int inicioColumna;
 
-    /** @return copia inmutable de los errores encontrados hasta el momento. */
+    /**
+     * Objetivo: consultar los errores léxicos encontrados.
+     * Entradas: ninguna.
+     * Salidas: copia inmutable de la lista de errores.
+     * Restricciones: solo incluye lo analizado hasta el momento.
+     */
     public java.util.List<ErrorLexico> getErrores() {
         return java.util.List.copyOf(errores);
     }
 
     /**
-     * Construye un token con el lexema reconocido.
-     * @param tipo terminal definido en sym.
-     * @return Symbol con left = línea y right = columna, ambas desde cero.
+     * Objetivo: construir un token con el lexema reconocido.
+     * Entradas: tipo, constante terminal de sym.
+     * Salidas: Symbol con left = línea, right = columna y value = lexema.
+     * Restricciones: las posiciones comienzan en cero.
      */
     private Symbol token(int tipo) {
         return new Symbol(tipo, yyline, yycolumn, yytext());
     }
 
-    /* Guarda la posición inicial de un lexema que abarca varias reglas. */
+    /**
+     * Objetivo: guardar dónde inicia un lexema que abarca varias reglas.
+     * Entradas: posición actual (yyline, yycolumn).
+     * Salidas: actualiza inicioLinea e inicioColumna.
+     * Restricciones: debe llamarse antes de cambiar a CADENA o COMENTARIO.
+     */
     private void marcarInicio() {
         inicioLinea = yyline;
         inicioColumna = yycolumn;
     }
 
-    /* Registra un error sin detener el análisis. Recibe posiciones desde cero. */
+    /**
+     * Objetivo: agregar un error sin detener el análisis.
+     * Entradas: línea, columna, lexema y motivo.
+     * Salidas: un ErrorLexico nuevo en la lista.
+     * Restricciones: recibe posiciones desde cero y las guarda desde uno.
+     */
     private void registrar(int linea, int columna, String lexema, String motivo) {
         errores.add(new ErrorLexico(linea + 1, columna + 1, lexema, motivo));
     }
 
-    /* Modo pánico: registra el error y descarta el resto de la línea. */
+    /**
+     * Objetivo: aplicar la recuperación en modo pánico.
+     * Entradas: motivo del error; lexema y posición actuales.
+     * Salidas: registra el error y cambia al estado PANICO.
+     * Restricciones: descarta el resto de la línea actual.
+     */
     private void panico(String motivo) {
         registrar(yyline, yycolumn, yytext(), motivo);
         yybegin(PANICO);
