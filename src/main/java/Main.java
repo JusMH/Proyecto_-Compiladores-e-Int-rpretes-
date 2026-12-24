@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.Locale;
 
 import java_cup.runtime.Symbol;
 
@@ -59,11 +60,11 @@ public class Main {
             }
             Lexer lexer = new Lexer(lector);
             try (PrintWriter tokens = new PrintWriter(Files.newBufferedWriter(salida, StandardCharsets.UTF_8))) {
-                tokens.println("TIPO\tLEXEMA\tLINEA\tCOLUMNA");
+                tokens.printf(Locale.ROOT, "%-22s %10s %10s   %s%n", "TIPO", "LINEA", "COLUMNA", "LEXEMA");
                 for (Symbol t = lexer.next_token(); t.sym != sym.EOF; t = lexer.next_token()) {
                     String lexema = t.value.toString().replace("\t", "\\t");
-                    tokens.println(sym.terminalNames[t.sym] + "\t" + lexema + "\t"
-                            + (t.left + 1) + "\t" + (t.right + 1));
+                    tokens.printf(Locale.ROOT, "%-22s %10d %10d   %s%n",
+                            sym.terminalNames[t.sym], t.left + 1, t.right + 1, lexema);
                 }
                 if (tokens.checkError()) {
                     throw new IOException("No se pudo escribir " + salida);

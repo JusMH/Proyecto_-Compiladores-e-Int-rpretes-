@@ -4,6 +4,7 @@ import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -112,9 +113,30 @@ class MainTest {
         assertEquals(0, Main.analizar(fuente, tokens));
 
         assertEquals("¡ a != b ! int", Files.readString(fuente));
-        assertEquals("TIPO\tLEXEMA\tLINEA\tCOLUMNA" + System.lineSeparator()
-                + "INT\tint\t1\t12" + System.lineSeparator(), Files.readString(tokens));
+        assertEquals("TIPO                        LINEA    COLUMNA   LEXEMA" + System.lineSeparator()
+                + "INT                             1         12   int" + System.lineSeparator(), Files.readString(tokens));
         assertEquals("", Files.readString(errores));
+    }
+
+    @Test
+    void alineaColumnasConTokensYLexemasDeDistintasLongitudes() throws IOException {
+        String identificador = "identificador_muy_largo_que_no_debe_truncarse";
+        String entrada = "glob " + identificador + " Ͱ 25»" + "\n".repeat(11) + "    int \"a\tb con espacios\"";
+        Path fuente = Files.writeString(directorio.resolve("fuente.txt"), entrada);
+        Path tokens = directorio.resolve("tokens.txt");
+
+        assertEquals(0, Main.analizar(fuente, tokens));
+
+        assertEquals(List.of(
+                "TIPO                        LINEA    COLUMNA   LEXEMA",
+                "GLOBAL                          1          1   glob",
+                "IDENTIFIER                      1          6   " + identificador,
+                "ASSIGN                          1         52   Ͱ",
+                "INTEGER_LITERAL                 1         54   25",
+                "ENDEXP                          1         56   »",
+                "INT                            12          5   int",
+                "STRING_LITERAL                 12          9   \"a\\tb con espacios\""
+        ), Files.readAllLines(tokens));
     }
 
     @Test
